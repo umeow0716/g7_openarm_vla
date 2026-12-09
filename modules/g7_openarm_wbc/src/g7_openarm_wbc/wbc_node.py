@@ -18,6 +18,7 @@ from g7_openarm_utils import (
 from unitree_sdk2py.idl.default import HGLowState_
 
 from .config import config
+from .hold_target import HoldTarget
 from .ik_solver import G7OpenArmLQR
 from .tracking_log import TrackingLogger
 
@@ -40,7 +41,10 @@ def vr_joy_to_body_command(joy: VRJoy):
 
 
 class WBCNode:
-    def __init__(self, is_vr=False, log_tracking=False):
+    def __init__(self, is_vr=False, log_tracking=False, track_target=True):
+        """is_vr: drive the base from rt/vrjoy instead of the solver.
+        track_target: follow rt/target; otherwise hold the hands where they
+        start, relative to the base."""
         self.is_vr = is_vr
         self.solver = G7OpenArmLQR()
         self.tracking_log = TrackingLogger() if log_tracking else None
@@ -50,7 +54,10 @@ class WBCNode:
         self.odom: Odom | None = None
         self.vrjoy: tuple[VRJoy, float] | None = None
 
-        self.target_sub  = build_sub("rt/target", Target, self.target_handler)
+        self.hold_target = (
+            None if track_target else HoldTarget(self.solver.model, self.solver.kin_slice)
+        )
+        self.target_sub  = build_sub("rt/target", Target, self.target_handler, track_target)
         self.lowstate_sub  = build_sub("rt/lowstate", HGLowState_, self.lowstate_handler)
         self.odom_sub      = build_sub("rt/odom", Odom, self.odom_handler)
         self.vrjoy_sub     = build_sub("rt/vrjoy", VRJoy, self.vrjoy_handler, self.is_vr)
@@ -73,7 +80,11 @@ class WBCNode:
     def control_loop(self):
         if self.wbclowcmd_pub is None:
             return
-        if self.target is None or self.lowstate is None or self.odom is None:
+        if self.lowstate is None or self.odom is None:
+            return
+        if self.hold_target is not None:
+            self.target = self.hold_target.target(self.lowstate, self.odom)
+        if self.target is None:
             return
 
         body_cmd = None
@@ -103,9 +114,9 @@ class WBCNode:
         self.wbclowcmd_pub.Write(cmd)
 
 
-def main(is_vr=False, log_tracking=False):
+def main(is_vr=False, log_tracking=False, track_target=True):
     ChannelFactoryInitialize(config.dds.domain_id, config.dds.interface)
-    node = WBCNode(is_vr, log_tracking)
+    node = WBCNode(is_vr, log_tracking, track_target)
     while True:
         time.sleep(1.0)
 
