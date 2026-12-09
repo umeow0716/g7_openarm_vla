@@ -98,7 +98,15 @@ class WBCNode:
             else:
                 body_cmd = (0.0, 0.0, 0.0)
 
-        result = self.solver.solve_once(self.lowstate, self.odom, self.target)
+        # With joystick driving, the solver plans the arms around that base
+        # motion instead of choosing its own. A held target rides on the base,
+        # so relative to it the base does not move at all.
+        solver_base = None
+        if body_cmd is not None:
+            solver_base = (0.0, 0.0, 0.0) if self.hold_target is not None else body_cmd
+        result = self.solver.solve_once(
+            self.lowstate, self.odom, self.target, base_velocity=solver_base,
+        )
         if self.tracking_log is not None:
             self.tracking_log.write(self.solver.last_target, self.solver.last_state)
         cmd = WBCLowCmd_default()
