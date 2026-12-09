@@ -17,7 +17,6 @@ from g7_openarm_utils import (
 )
 from unitree_sdk2py.idl.default import HGLowState_
 
-from .base_filter import LowPassFilter, SlewRateLimiter
 from .config import config
 from .ik_solver import G7OpenArmLQR
 from .tracking_log import TrackingLogger
@@ -45,14 +44,6 @@ class WBCNode:
         self.is_vr = is_vr
         self.solver = G7OpenArmLQR()
         self.tracking_log = TrackingLogger() if log_tracking else None
-        self.base_lpf = LowPassFilter(
-            sample_hz=config.hz, cutoff_hz=config.base_lpf_cutoff_hz
-        )
-        self.base_slew = SlewRateLimiter(
-            sample_hz=config.hz,
-            max_accel=config.base_max_accel,
-            max_decel=config.base_max_decel,
-        )
 
         self.target: Target | None = None
         self.lowstate: HGLowState_ | None = None
@@ -101,8 +92,8 @@ class WBCNode:
             self.tracking_log.write(self.solver.last_target, self.solver.last_state)
         cmd = WBCLowCmd_default()
         cmd.dq_des = result[3:17].tolist()
-        raw_base_cmd = body_cmd if body_cmd is not None else result[:3]
-        cmd.mobile = self.base_slew.update(self.base_lpf.update(raw_base_cmd)).tolist()
+        base_cmd = body_cmd if body_cmd is not None else result[:3]
+        cmd.mobile = [float(v) for v in base_cmd]
         if general_config.head_enabled:
             cmd.head = result[-2:].tolist()
             cmd.head[0] = max(-0.7, cmd.head[0])

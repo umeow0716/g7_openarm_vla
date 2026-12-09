@@ -16,6 +16,9 @@ class LowLevelConfig(BaseConfig):
     natural_frequency: dict[str, float]
     damping_ratio_raw: Sequence[float]
     damping_ratio: dict[str, float]
+    base_max_velocity: tuple[float, ...]
+    base_max_acceleration: tuple[float, ...]
+    base_max_jerk: tuple[float, ...]
     dds: DDSConfig
 
     def __post_init__(self) -> None:
@@ -55,6 +58,16 @@ class LowLevelConfig(BaseConfig):
             raise ValueError(
                 "lowlevel.damping_ratio must contain non-negative values"
             )
+
+        for name in ("base_max_velocity", "base_max_acceleration", "base_max_jerk"):
+            values = getattr(self, name)
+            if len(values) != 3 or any(
+                not math.isfinite(value) or value <= 0.0 for value in values
+            ):
+                raise ValueError(
+                    f"lowlevel.{name} must contain 3 positive finite values "
+                    f"[vx, vy, wz], got {values}"
+                )
 
     @property
     def interval(self) -> float:
@@ -102,6 +115,9 @@ class LowLevelConfig(BaseConfig):
                 for side in ("L", "R")
                 for i in range(7)
             },
+            base_max_velocity=tuple(map(float, section["base_max_velocity"])),
+            base_max_acceleration=tuple(map(float, section["base_max_acceleration"])),
+            base_max_jerk=tuple(map(float, section["base_max_jerk"])),
             dds=DDSConfig.from_mapping(data),
         )
 
